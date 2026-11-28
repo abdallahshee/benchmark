@@ -4,13 +4,28 @@ import { and, count, desc, eq, sql, type SQL } from "drizzle-orm";
 
 import { db } from "@/db";
 import { machineries, materials, profiles, reports } from "@/db/schema";
-import { isUuid } from "../helper";
+import { isUuid, TZ } from "../helper";
 
 export const PAGE_SIZE = 10;
+export async function hasReportForToday(siteId: string): Promise<boolean> {
+  if (!isUuid(siteId)) return false;
 
+  const [report] = await db
+    .select({ id: reports.id })
+    .from(reports)
+    .where(
+      and(
+        eq(reports.siteId, siteId),
+        sql`${createdDay} = (now() at time zone ${TZ})::date`,
+      ),
+    )
+    .limit(1);
+
+  return Boolean(report);
+}
 // "Today" and the day a report belongs to depend on the time zone. Change this if your
 // sites are elsewhere.
-const TZ = sql.raw("'Africa/Nairobi'");
+
 
 // A report has no date column of its own: its day is the day it was created, in the
 // site's time zone.

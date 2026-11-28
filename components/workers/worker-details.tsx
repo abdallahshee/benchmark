@@ -40,11 +40,6 @@ export function WorkerDetailsView({ worker, back, reportsBasePath, sitesBasePath
           <Badge size="lg" variant="light" tt="capitalize">
             {worker.trade}
           </Badge>
-          {worker.phone && (
-            <Button component="a" href={`tel:${worker.phone}`} size="xs" variant="light">
-              Call
-            </Button>
-          )}
         </Group>
       }
     >

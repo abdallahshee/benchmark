@@ -14,10 +14,26 @@ const todayDate = sql`((now() at time zone ${TZ})::date)`;
 
 // Everything the secretary's dashboard shows for one site. This function does NOT check
 // access: callers must call requireRole("secretary") first and pass the site from the
+
+
+
+// Everything the secretary's dashboard shows for one site. This function does NOT check
+// access: callers must call requireRole("secretary") first and pass the site from the
 // signed-in user's profile, never from the browser.
 export async function getSecretaryDashboard(siteId: string) {
-  const [siteRows, todayRows, [stats], recent] = await Promise.all([
-    db.select({ id: sites.id, name: sites.name }).from(sites).where(eq(sites.id, siteId)).limit(1),
+  const [siteRows, foremanRows, todayRows, [stats], [workerStats], recent] = await Promise.all([
+    db
+      .select({ id: sites.id, name: sites.name, status: sites.status })
+      .from(sites)
+      .where(eq(sites.id, siteId))
+      .limit(1),
+
+    // A site has at most one foreman.
+    db
+      .select({ firstName: profiles.firstName, lastName: profiles.lastName, phone: profiles.phone })
+      .from(profiles)
+      .where(and(eq(profiles.siteId, siteId), eq(profiles.role, "foreman")))
+      .limit(1),
 
     // The report created today, if there is one. A site has one report per day.
     db
@@ -37,13 +53,19 @@ export async function getSecretaryDashboard(siteId: string) {
       .from(reports)
       .where(eq(reports.siteId, siteId)),
 
+    // The workers registered on the site.
+    db.select({ total: count() }).from(siteWorkers).where(eq(siteWorkers.siteId, siteId)),
+
     db
       .select({
         id: reports.id,
         createdAt: reports.createdAt,
         creatorFirstName: profiles.firstName,
         creatorLastName: profiles.lastName,
-        // Plain SQL so Postgres does the exact decimal math.
+        // Plain SQL so Drizzle can't drop the table prefix inside the subqueries.
+        workersOnDuty: sql<number>`(
+          select count(*)::int from ${reportWorkers} rw where rw.report_id = ${reports}.id
+        )`,
         materialsCost: sql<string>`coalesce(
           (select sum(m.quantity * m.unit_cost) from materials m where m.report_id = ${reports}.id), 0
         )`,
@@ -57,9 +79,11 @@ export async function getSecretaryDashboard(siteId: string) {
 
   return {
     site: siteRows[0] ?? null,
+    foreman: foremanRows[0] ?? null,
     today: todayRows[0] ?? null,
     total: stats.total,
     thisMonth: stats.thisMonth,
+    workerCount: workerStats.total,
     recent,
   };
 }

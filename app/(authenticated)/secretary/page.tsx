@@ -1,136 +1,172 @@
-import {
-  Badge,
-  Skeleton,
-  Table,
-  TableScrollContainer,
-  TableTbody,
-  TableTd,
-  TableThead,
-  TableTr,
-  Text,
-} from "@mantine/core";
+import { Badge, Button, Divider, Group, SimpleGrid, Skeleton, Stack, Text } from "@mantine/core";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { AdminPage, EmptyState, Panel, Th } from "@/components/admin-ui";
-import { AnchorLink } from "@/components/anchor-link";
+import { AdminPage, EmptyState, Panel, StatCard } from "@/components/admin-ui";
 import { LinkButton } from "@/components/link-button";
-import { ListSearch } from "@/components/list-search";
 import { requireRole } from "@/lib/auth";
-import { displayName, formatDay } from "@/lib/formats";
-import { getSiteWorkers } from "@/lib/queries/site-workers";
+import { displayName, formatDateTime, formatDay, formatMoney } from "@/lib/formats";
+import { getSecretaryDashboard } from "@/lib/queries/secretary";
 
-export const metadata: Metadata = { title: "Workers" };
+export const metadata: Metadata = { title: "Dashboard" };
 
-type PageProps = { searchParams: Promise<{ q?: string | string[] }> };
-
-// The search text comes from the URL, which anyone can edit, so keep it to one short string.
-function parseSearch(value: string | string[] | undefined) {
-  const v = Array.isArray(value) ? value[0] : value;
-  return (v ?? "").trim().slice(0, 100);
-}
-
-export default function SecretaryWorkersPage({ searchParams }: PageProps) {
+export default function SecretaryDashboardPage() {
   return (
-    <AdminPage
-      title="Workers"
-      description="The workers registered on your site."
-      back={{ href: "/secretary", label: "Dashboard" }}
-      actions={<LinkButton href="/secretary/workers/new">Add worker</LinkButton>}
+    <Suspense
+      fallback={
+        <AdminPage title="Dashboard">
+          <Skeleton height={420} radius="md" />
+        </AdminPage>
+      }
     >
-      <Suspense fallback={<Skeleton height={360} radius="md" />}>
-        <Workers searchParams={searchParams} />
-      </Suspense>
-    </AdminPage>
+      <SecretaryDashboardContent />
+    </Suspense>
   );
 }
 
-async function Workers({ searchParams }: PageProps) {
+async function SecretaryDashboardContent() {
   const user = await requireRole("secretary"); // check access before any query runs
 
-  if (!user.siteId) {
+  // The site comes from the signed-in user's profile, never from the URL.
+  const data = user.siteId ? await getSecretaryDashboard(user.siteId) : null;
+
+  // No site on the profile, or the site no longer exists.
+  if (!data?.site) {
     return (
-      <Panel>
-        <EmptyState
-          title="No site assigned yet"
-          text="Ask the engineer to assign you to a site. Until then you can't register workers."
-        />
-      </Panel>
+      <AdminPage title={`Welcome, ${user.firstName || "Secretary"}`}>
+        <Panel>
+          <EmptyState
+            title="No site assigned yet"
+            text="Ask the engineer to assign you to a site. Until then you can't see reports or register workers."
+          />
+        </Panel>
+      </AdminPage>
     );
   }
 
-  const { q } = await searchParams;
-  const search = parseSearch(q);
-  const rows = await getSiteWorkers(user.siteId, { search });
+  const { site, foreman, today, total, thisMonth, workerCount, recent } = data;
+  const active = site.status === "active";
+  const latest = recent[0];
 
   return (
-    <Panel
-      title="Site workers"
-      description={
-        search
-          ? `${rows.length} ${rows.length === 1 ? "match" : "matches"} for "${search}"`
-          : `${rows.length} ${rows.length === 1 ? "worker" : "workers"}`
-      }
-      action={
-        <ListSearch q={search} basePath="/secretary/workers" placeholder="Search name, trade or phone" />
-      }
-      flush
+    <AdminPage
+      title={`Welcome, ${user.firstName || "Secretary"}`}
+      description={`Site: ${site.name}`}
+      actions={<LinkButton href="/secretary/workers/new">Add worker</LinkButton>}
     >
-      {rows.length === 0 ? (
-        <EmptyState
-          title={search ? "No workers match your search" : "No workers yet"}
-          text={
-            search
-              ? "Try another name, trade or phone number."
-              : "Use Add worker to register the people who work on your site. The foreman picks from this list when recording attendance."
-          }
+      {/* Today's report */}
+      <Panel
+        title="Today's report"
+        description="One report per site, every day"
+        action={
+          today ? (
+            <Badge variant="dot" color="green">
+              Submitted
+            </Badge>
+          ) : active ? (
+            <Badge variant="dot" color="yellow">
+              Waiting
+            </Badge>
+          ) : undefined
+        }
+      >
+        <Group justify="space-between" align="center" gap="md">
+          <Text c={today || !active ? undefined : "dimmed"} maw={560}>
+            {today
+              ? `The foreman submitted today's report at ${formatDateTime(today.createdAt)}.`
+              : active
+                ? "The foreman hasn't submitted today's report yet."
+                : "This site is completed, so no new reports are expected."}
+          </Text>
+          {today ? (
+            <LinkButton href={`/secretary/reports/${today.id}`}>View report</LinkButton>
+          ) : active && foreman ? (
+            <LinkButton href="/secretary/foreman" variant="light">
+              View foreman
+            </LinkButton>
+          ) : null}
+        </Group>
+      </Panel>
+
+      {/* Numbers */}
+      <SimpleGrid cols={{ base: 2, md: 4 }}>
+        <StatCard label="Reports submitted" value={total} icon="reports" color="blue" />
+        <StatCard label="This month" value={thisMonth} icon="inbox" color="yellow" />
+        <StatCard
+          label="Registered workers"
+          value={workerCount}
+          icon="users"
+          color="teal"
+          href="/secretary/workers"
+          linkText="View workers →"
         />
-      ) : (
-        <TableScrollContainer minWidth={640}>
-          <Table verticalSpacing="sm" horizontalSpacing="lg" highlightOnHover>
-            <TableThead>
-              <TableTr>
-                <Th>Name</Th>
-                <Th>Trade</Th>
-                <Th>Phone</Th>
-                <Th>Last on duty</Th>
-                <Th />
-              </TableTr>
-            </TableThead>
-            <TableTbody>
-              {rows.map((w) => (
-                <TableTr key={w.id}>
-                  <TableTd>
-                    <AnchorLink href={`/secretary/workers/${w.id}`} size="sm" fw={600}>
-                      {displayName(w)}
-                    </AnchorLink>
-                  </TableTd>
-                  <TableTd>
-                    <Badge variant="light" tt="capitalize">
-                      {w.trade}
-                    </Badge>
-                  </TableTd>
-                  <TableTd>{w.phone || "—"}</TableTd>
-                  <TableTd>
-                    {w.lastWorked != null ? (
-                      formatDay(new Date(w.lastWorked))
-                    ) : (
-                      <Text size="sm" c="dimmed">
-                        Never
-                      </Text>
-                    )}
-                  </TableTd>
-                  <TableTd ta="right">
-                    <LinkButton href={`/secretary/workers/${w.id}`} size="xs" variant="light">
-                      View
-                    </LinkButton>
-                  </TableTd>
-                </TableTr>
-              ))}
-            </TableTbody>
-          </Table>
-        </TableScrollContainer>
-      )}
-    </Panel>
+        <StatCard
+          label="Last report"
+          value={latest ? formatDay(latest.createdAt) : "None yet"}
+          icon="check"
+          color="green"
+        />
+      </SimpleGrid>
+
+      {/* Recent reports */}
+      <Panel
+        title="Recent reports"
+        description="Your site's five latest"
+        action={
+          <LinkButton href="/secretary/reports" size="xs" variant="light">
+            All reports
+          </LinkButton>
+        }
+        flush
+      >
+        {recent.length === 0 ? (
+          <EmptyState
+            title="No reports yet"
+            text="Reports appear here as soon as the foreman submits them."
+          />
+        ) : (
+          <Stack gap={0}>
+            {recent.map((r, i) => (
+              <div key={r.id}>
+                {i > 0 && <Divider />}
+                <Group justify="space-between" px="lg" py="sm" wrap="nowrap" align="center">
+                  <div>
+                    <Text fw={600} size="sm">
+                      {formatDay(r.createdAt)}
+                    </Text>
+                    <Text size="xs" c="dimmed">
+                      {displayName({
+                        firstName: r.creatorFirstName,
+                        lastName: r.creatorLastName,
+                      })}
+                      {` · submitted ${formatDateTime(r.createdAt)}`}
+                    </Text>
+                  </div>
+                  <Group gap="md" wrap="nowrap">
+                    <Text size="sm" c="dimmed" visibleFrom="sm">
+                      {r.workersOnDuty} {r.workersOnDuty === 1 ? "worker" : "workers"} ·{" "}
+                      {formatMoney(r.materialsCost)}
+                    </Text>
+                    <Group gap="xs" wrap="nowrap">
+                      <Button
+                        component="a"
+                        href={`/api/reports/${r.id}/pdf`}
+                        size="xs"
+                        variant="default"
+                      >
+                        PDF
+                      </Button>
+                      <LinkButton href={`/secretary/reports/${r.id}`} size="xs" variant="light">
+                        View
+                      </LinkButton>
+                    </Group>
+                  </Group>
+                </Group>
+              </div>
+            ))}
+          </Stack>
+        )}
+      </Panel>
+    </AdminPage>
   );
 }

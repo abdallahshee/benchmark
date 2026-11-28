@@ -1,82 +1,136 @@
+import {
+  Badge,
+  Skeleton,
+  Table,
+  TableScrollContainer,
+  TableTbody,
+  TableTd,
+  TableThead,
+  TableTr,
+  Text,
+} from "@mantine/core";
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Skeleton, Stack } from "@mantine/core";
 
-import { AdminPage } from "@/components/admin-ui";
-import { SiteWorkers } from "@/components/workers/site-workers";
+import { AdminPage, EmptyState, Panel, Th } from "@/components/admin-ui";
+import { AnchorLink } from "@/components/anchor-link";
+import { LinkButton } from "@/components/link-button";
+import { ListSearch } from "@/components/list-search";
 import { requireRole } from "@/lib/auth";
-import { getWorkersBySiteId } from "@/lib/workers";
-import { getSecretarySite } from "../actions";
+import { displayName, formatDay } from "@/lib/formats";
+import { getSiteWorkers } from "@/lib/queries/site-workers";
 
-export const metadata: Metadata = {
-  title: "Site Workers",
-  description: "View workers assigned to your construction site.",
-};
+export const metadata: Metadata = { title: "Workers" };
 
-function WorkersSkeleton() {
-  return (
-    <Stack gap="lg">
-      <Stack gap="xs">
-        <Skeleton height={24} width={200} />
-        <Skeleton height={16} width={280} />
-      </Stack>
+type PageProps = { searchParams: Promise<{ q?: string | string[] }> };
 
-      <Stack gap="xs">
-        <Skeleton height={48} radius="md" />
-
-        {Array.from({ length: 6 }).map((_, index) => (
-          <Skeleton key={index} height={52} radius="sm" />
-        ))}
-      </Stack>
-    </Stack>
-  );
+// The search text comes from the URL, which anyone can edit, so keep it to one short string.
+function parseSearch(value: string | string[] | undefined) {
+  const v = Array.isArray(value) ? value[0] : value;
+  return (v ?? "").trim().slice(0, 100);
 }
 
-async function SecretaryWorkersContent() {
-  const user = await requireRole("secretary");
-  const site = await getSecretarySite(user.id);
-
-  if (!site) {
-    return (
-      <AdminPage
-        title="Site Workers"
-        description="Workers assigned to your construction site."
-      >
-        <p>You are not currently assigned to a construction site.</p>
-      </AdminPage>
-    );
-  }
-
-  const workers = await getWorkersBySiteId(site.id);
-
+export default function SecretaryWorkersPage({ searchParams }: PageProps) {
   return (
     <AdminPage
-      title="Site Workers"
-      description={`Workers assigned to ${site.name}.`}
+      title="Workers"
+      description="The workers registered on your site."
+      back={{ href: "/secretary", label: "Dashboard" }}
+      actions={<LinkButton href="/secretary/workers/new">Add worker</LinkButton>}
     >
-      <SiteWorkers
-        workers={workers}
-        user={user}
-        title="Workers"
-        description={`All workers assigned to ${site.name}`}
-      />
+      <Suspense fallback={<Skeleton height={360} radius="md" />}>
+        <Workers searchParams={searchParams} />
+      </Suspense>
     </AdminPage>
   );
 }
 
-export default function SecretaryWorkersPage() {
+async function Workers({ searchParams }: PageProps) {
+  const user = await requireRole("secretary"); // check access before any query runs
+
+  if (!user.siteId) {
+    return (
+      <Panel>
+        <EmptyState
+          title="No site assigned yet"
+          text="Ask the engineer to assign you to a site. Until then you can't register workers."
+        />
+      </Panel>
+    );
+  }
+
+  const { q } = await searchParams;
+  const search = parseSearch(q);
+  const rows = await getSiteWorkers(user.siteId, { search });
+
   return (
-    <Suspense
-      fallback={
-        <AdminPage
-          title="Site Workers"
-          description="Workers assigned to your construction site."
-        >
-          <WorkersSkeleton />
-        </AdminPage>
+    <Panel
+      title="Site workers"
+      description={
+        search
+          ? `${rows.length} ${rows.length === 1 ? "match" : "matches"} for "${search}"`
+          : `${rows.length} ${rows.length === 1 ? "worker" : "workers"}`
       }
+      action={
+        <ListSearch q={search} basePath="/secretary/workers" placeholder="Search name, trade or phone" />
+      }
+      flush
     >
-      <SecretaryWorkersContent />
-    </Suspense>
+      {rows.length === 0 ? (
+        <EmptyState
+          title={search ? "No workers match your search" : "No workers yet"}
+          text={
+            search
+              ? "Try another name, trade or phone number."
+              : "Use Add worker to register the people who work on your site. The foreman picks from this list when recording attendance."
+          }
+        />
+      ) : (
+        <TableScrollContainer minWidth={640}>
+          <Table verticalSpacing="sm" horizontalSpacing="lg" highlightOnHover>
+            <TableThead>
+              <TableTr>
+                <Th>Name</Th>
+                <Th>Trade</Th>
+                <Th>Phone</Th>
+                <Th>Last on duty</Th>
+                <Th />
+              </TableTr>
+            </TableThead>
+            <TableTbody>
+              {rows.map((w) => (
+                <TableTr key={w.id}>
+                  <TableTd>
+                    <AnchorLink href={`/secretary/workers/${w.id}`} size="sm" fw={600}>
+                      {displayName(w)}
+                    </AnchorLink>
+                  </TableTd>
+                  <TableTd>
+                    <Badge variant="light" tt="capitalize">
+                      {w.trade}
+                    </Badge>
+                  </TableTd>
+                  <TableTd>{w.phone || "—"}</TableTd>
+                  <TableTd>
+                    {w.lastWorked != null ? (
+                      formatDay(new Date(w.lastWorked))
+                    ) : (
+                      <Text size="sm" c="dimmed">
+                        Never
+                      </Text>
+                    )}
+                  </TableTd>
+                  <TableTd ta="right">
+                    <LinkButton href={`/secretary/workers/${w.id}`} size="xs" variant="light">
+                      View
+                    </LinkButton>
+                  </TableTd>
+                </TableTr>
+              ))}
+            </TableTbody>
+          </Table>
+        </TableScrollContainer>
+      )}
+    </Panel>
   );
 }
