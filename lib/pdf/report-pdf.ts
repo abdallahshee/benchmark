@@ -190,9 +190,9 @@ export async function generateReportPdf(report: ReportDetails): Promise<Uint8Arr
     ["Created by", displayName({ firstName: report.creatorFirstName, lastName: report.creatorLastName })],
     ["Report date", formatDay(report.createdAt)],
     // A report is submitted the moment it is created, so there is one timestamp.
-    ["Submitted", formatDateTime(report.createdAt)],
-    ["Workers on duty", String(report.workers.length)],
-    ["Machines in operation", String(machineCount)],
+    // ["Submitted", formatDateTime(report.createdAt)],
+    // ["Workers on duty", String(report.workers.length)],
+    // ["Machines in operation", String(machineCount)],
     ["Materials cost", formatMoney(report.materialsTotal)],
   ];
 

@@ -16,7 +16,7 @@ import type { ReactNode } from "react";
 
 import { AdminPage, Field, Panel, StatCard, Th } from "@/components/admin-ui";
 import { AnchorLink } from "@/components/anchor-link";
-import { displayName, formatDateTime, formatDay, formatMoney } from "@/lib/formats";
+import { displayName, formatDateTime, formatDay, formatMoney, formatTime } from "@/lib/formats";
 import type { ReportDetails } from "@/lib/queries/report-details";
 
 type Props = {
@@ -72,8 +72,8 @@ export function ReportDetailsView({ report, back, siteHref, actions }: Props) {
           <Field label="Report date">
             <Text size="sm">{formatDay(report.createdAt)}</Text>
           </Field>
-          <Field label="Submitted">
-            <Text size="sm">{formatDateTime(report.createdAt)}</Text>
+          <Field label="Time">
+            <Text size="sm">{formatTime(report.createdAt)}</Text>
           </Field>
         </SimpleGrid>
         <Divider my="md" />
