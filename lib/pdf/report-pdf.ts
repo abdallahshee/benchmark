@@ -181,34 +181,37 @@ export async function generateReportPdf(report: ReportDetails): Promise<Uint8Arr
     text(line, MARGIN, y, 14, bold, SLATE);
     y -= 18;
   }
-  text(`Report date: ${formatDay(report.createdAt)}`, MARGIN, y, 10, regular, MUTED);
+
+  text(`Report date: ${formatDateTime(report.createdAt)}`, MARGIN, y, 10, regular, MUTED);
+  y -= 15;
+
+  text(
+    `Created by: ${displayName({
+      firstName: report.creatorFirstName,
+      lastName: report.creatorLastName,
+    })}`,
+    MARGIN,
+    y,
+    10,
+    regular,
+    MUTED,
+  );
+
   y -= 26;
 
   // ---------- Summary panel ----------
-  const machineCount = report.machineries.reduce((n, m) => n + m.number, 0);
   const fields: [string, string][] = [
-    ["Created by", displayName({ firstName: report.creatorFirstName, lastName: report.creatorLastName })],
-    ["Report date", formatDay(report.createdAt)],
-    // A report is submitted the moment it is created, so there is one timestamp.
-    // ["Submitted", formatDateTime(report.createdAt)],
-    // ["Workers on duty", String(report.workers.length)],
-    // ["Machines in operation", String(machineCount)],
     ["Materials cost", formatMoney(report.materialsTotal)],
   ];
 
   const PAD = 14;
-  const COLS = 3;
-  const colW = (CONTENT_W - PAD * 2) / COLS;
-  const cells = fields.map(([label, value]) => ({
-    label,
-    lines: wrap(value, regular, 10, colW - 10),
-  }));
-  const gridRows: (typeof cells)[] = [];
-  for (let i = 0; i < cells.length; i += COLS) gridRows.push(cells.slice(i, i + COLS));
-  const rowHeights = gridRows.map((r) => 13 + Math.max(...r.map((c) => c.lines.length)) * 13 + 12);
+  const rowHeights = fields.map(
+    ([, value]) => 13 + wrap(value, regular, 10, CONTENT_W - PAD * 2 - 10).length * 13 + 12,
+  );
   const panelH = PAD * 2 + rowHeights.reduce((a, b) => a + b, 0) - 12;
 
   ensure(panelH + 10);
+
   page.drawRectangle({
     x: MARGIN,
     y: y - panelH,
@@ -218,15 +221,21 @@ export async function generateReportPdf(report: ReportDetails): Promise<Uint8Arr
     borderColor: LINE,
     borderWidth: 0.75,
   });
+
   let rowTop = y - PAD;
-  gridRows.forEach((r, ri) => {
-    r.forEach((c, ci) => {
-      const x = MARGIN + PAD + ci * colW;
-      text(c.label.toUpperCase(), x, rowTop - 8, 7.5, bold, MUTED);
-      c.lines.forEach((ln, li) => text(ln, x, rowTop - 22 - li * 13, 10, regular, SLATE));
+
+  fields.forEach(([label, value], i) => {
+    const lines = wrap(value, regular, 10, CONTENT_W - PAD * 2 - 10);
+
+    text(label.toUpperCase(), MARGIN + PAD, rowTop - 8, 7.5, bold, MUTED);
+
+    lines.forEach((ln, li) => {
+      text(ln, MARGIN + PAD, rowTop - 22 - li * 13, 10, regular, SLATE);
     });
-    rowTop -= rowHeights[ri];
+
+    rowTop -= rowHeights[i];
   });
+
   y -= panelH + 26;
 
   // ---------- Notes ----------
