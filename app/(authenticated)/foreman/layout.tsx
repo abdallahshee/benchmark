@@ -32,7 +32,7 @@ async function ForemanShell({ children }: { children: ReactNode }) {
       homeHref="/foreman"
       navItems={NAV}
       user={user}
-      // siteName={site?.name ?? null}
+      siteName={site?.name ?? null}
       signOutAction={signOut}
     >
       {children}

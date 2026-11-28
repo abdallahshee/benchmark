@@ -36,7 +36,7 @@ async function SecretaryShell({ children }: { children: ReactNode }) {
       homeHref="/secretary"
       navItems={NAV}
       user={user}
-      // siteName={site?.name ?? null}
+      siteName={site?.name ?? null}
       signOutAction={signOut}
     >
       {children}

@@ -35,7 +35,7 @@ type RoleLayoutProps = {
     email: string | undefined;
     role: Role;
   };
-  // siteName: string | null;
+  siteName: string | null;
   roleBadge: string;
   signOutAction: () => Promise<void>;
   children: ReactNode;
@@ -46,7 +46,7 @@ export function RoleLayout({
   homeHref,
   navItems,
   user,
-  // siteName,
+  siteName,
   // signOutAction,
   children,
 }: RoleLayoutProps) {
@@ -181,7 +181,7 @@ export function RoleLayout({
             </p>
 
             <p className="mt-1 text-sm font-medium text-white">
-              {APP_NAME ?? "No site assigned"}
+              {siteName ?? "No site assigned"}
             </p>
           </div>
 
